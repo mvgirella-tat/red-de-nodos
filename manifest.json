@@ -1,0 +1,17 @@
+{
+  "name": "Red de Nodos - Emergencias",
+  "short_name": "RedNodos",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111111",
+  "description": "Sistema hiper-ligero de registro de paradero para catástrofes.",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/564/564619.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

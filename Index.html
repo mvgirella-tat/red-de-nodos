@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RED DE NODOS - Sistema de Gestión de Paradero</title>
+    <style>
+        :root {
+            --bg: #FFFFFF;
+            --text: #111111;
+            --border: #333333;
+            --danger-bg: #8B0000;
+            --danger-text: #FFFFFF;
+            --safe-green: #006400;
+        }
+
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        body { margin: 0; padding: 0; background-color: var(--bg); color: var(--text); }
+        
+        /* SIMULADOR DE GOBIERNO (Barra superior para probar) */
+        #gov-simulator {
+            background: #222; color: #fff; padding: 8px 12px; font-size: 12px;
+            display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000;
+        }
+        #gov-simulator select { background: #444; color: #fff; border: none; padding: 4px; font-weight: bold;}
+
+        /* CONTENEDOR PRINCIPAL */
+        .container { max-width: 600px; margin: 0 auto; padding: 16px; }
+        
+        h1, h2, h3 { margin-top: 0; text-transform: uppercase; }
+        .header { border-bottom: 4px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; }
+        .header h1 { font-size: 22px; margin-bottom: 4px; letter-spacing: -0.5px; }
+        .badge-offline { display: inline-block; background: #eee; border: 1px solid #999; padding: 2px 6px; font-size: 11px; font-weight: bold; }
+
+        /* VISTAS DE LAS 4 FASES */
+        .fase-view { display: none; }
+        .fase-view.active { display: block; }
+
+        /* BOTONES GIGANTES (1 Sola mano) */
+        .btn {
+            width: 100%; padding: 18px; margin-bottom: 12px; font-size: 18px; font-weight: 800;
+            text-transform: uppercase; border: 3px solid var(--border); background: #eee; cursor: pointer;
+            text-align: center; display: block; text-decoration: none; color: var(--text);
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn-primary { background: var(--text); color: var(--bg); }
+        .btn-danger { background: var(--danger-bg); color: var(--danger-text); border-color: #000; }
+
+        /* BUSCADOR ESTILO 1998 */
+        .search-box { display: flex; gap: 8px; margin-bottom: 20px; }
+        .search-box input { flex: 1; padding: 14px; font-size: 16px; border: 3px solid var(--border); }
+        .search-box button { padding: 14px 20px; font-size: 16px; font-weight: bold; background: var(--text); color: #fff; border: none; cursor: pointer; }
+
+        /* TARJETAS DE RESULTADO */
+        .result-card { border: 2px solid var(--border); padding: 12px; margin-bottom: 10px; background: #f9f9f9; }
+        .result-card .name { font-size: 18px; font-weight: bold; }
+        .result-card .meta { font-size: 14px; color: #555; margin-top: 4px; }
+        .tag-status { font-weight: bold; padding: 2px 6px; font-size: 12px; color: #fff; background: #444; display: inline-block; margin-top: 6px;}
+        .status-safe { background: var(--safe-green); }
+
+        /* MODALES */
+        .modal {
+            display: none; position: fixed; top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.85); z-index: 1000; padding: 20px; overflow-y: auto;
+        }
+        .modal-content { background: var(--bg); max-width: 500px; margin: 20px auto; padding: 20px; border: 4px solid #000; }
+        .modal-legal { background: var(--danger-bg); color: var(--danger-text); border: 4px solid #fff; }
+        
+        label { display: block; font-weight: bold; margin-top: 12px; margin-bottom: 4px; font-size: 14px; }
+        input[type="text"], input[type="number"], select { width: 100%; padding: 12px; border: 2px solid var(--border); font-size: 16px; }
+        .checkbox-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+        .checkbox-group label { font-weight: normal; margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px;}
+        
+        .code-nn { font-family: monospace; font-size: 24px; font-weight: bold; background: #eee; padding: 10px; text-align: center; letter-spacing: 2px; border: 2px dashed #333;}
+    </style>
+</head>
+<body>
+
+    <div id="gov-simulator">
+        <span>🛠️ <b>SIMULADOR GOV:</b></span>
+        <select id="select-fase" onchange="cambiarFase(this.value)">
+            <option value="dormida">1. Fase Dormida (Paz)</option>
+            <option value="alerta">2. Pre-Crisis (Pronóstico)</option>
+            <option value="catastrofe" selected>3. Catástrofe (Activa)</option>
+            <option value="cierre">4. Cierre / Post-Crisis</option>
+        </select>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>SISTEMA DE NODOS</h1>
+            <span class="badge-offline">⚡ PROTOCOLO BAJO ANCHO DE BANDA (TEXTO)</span>
+        </div>
+
+        <div id="vista-dormida" class="fase-view">
+            <h3>Estado del Sistema: Normal</h3>
+            <p>No se registran emergencias activas en su jurisdicción.</p>
+            <p><small>El servicio de monitoreo permanece en segundo plano. Los mapas de evacuación están actualizados al día de la fecha.</small></p>
+        </div>
+
+        <div id="vista-alerta" class="fase-view">
+            <div style="background:#fff3cd; border:2px solid #ffeeba; padding:12px; margin-bottom:16px;">
+                <h3 style="color:#856404; margin:0;">⚠️ Alerta Meteorológica Naranja</h3>
+                <p style="margin-bottom:0; font-size:14px;">Descargando directorio de nodos en caché local... <b>(100% Completado - 42KB)</b></p>
+            </div>
+            <p>Si pierde la conexión celular en las próximas horas, abra esta aplicación para consultar refugios.</p>
+        </div>
+
+        <div id="vista-catastrofe" class="fase-view active">
+            
+            <div class="search-box">
+                <input type="text" id="input-busqueda" placeholder="Buscar Nombre, Alias o DNI...">
+                <button onclick="ejecutarBusqueda()">BUSCAR</button>
+            </div>
+
+            <button class="btn btn-primary" onclick="iniciarIngreso('conocido')">➕ Ingresar Persona a Refugio</button>
+            <button class="btn" onclick="iniciarIngreso('nn')">👤 Registrar Persona sin Identificación (NN)</button>
+            <hr style="margin: 24px 0; border:1px solid #ccc;">
+
+            <h3>Búsquedas Recientes / Base Local:</h3>
+            <div id="lista-resultados"></div>
+        </div>
+
+        <div id="vista-cierre" class="fase-view">
+            <h3>Emergencia Finalizada</h3>
+            <p>La red civil ha sido desactivada por las autoridades. Los registros no resueltos han sido remitidos a la Fiscalía de Personas Desaparecidas.</p>
+        </div>
+    </div>
+
+    <div id="modal-legal" class="modal">
+        <div class="modal-content modal-legal">
+            <h2>⚠️ DECLARACIÓN JURADA</h2>
+            <p>Está por ingresar datos a la red oficial de emergencias.</p>
+            <ul style="padding-left: 20px; font-size: 14px;">
+                <li>Su IP y huella de dispositivo quedarán registradas.</li>
+                <li>El reporte malicioso o falseamiento de nombres es un <b>delito federal penado con prisión</b>.</li>
+            </ul>
+            <div style="background:rgba(0,0,0,0.3); padding:10px; font-family:monospace; font-size:12px; margin-bottom:16px;">
+                GPS: -34.6037, -58.3816<br>ID: NOD-9948-ARG
+            </div>
+            <button class="btn" style="background:#fff; color:#000;" onclick="aceptarLegal()">COMPRENDO LA RESPONSABILIDAD</button>
+            <button class="btn btn-danger" onclick="cerrarModales()">CANCELAR</button>
+        </div>
+    </div>
+
+    <div id="modal-conocido" class="modal">
+        <div class="modal-content">
+            <h3>Registro de Paradero</h3>
+            <label>1. Centro de Atención (Nodo):</label>
+            <select id="reg-nodo"></select>
+
+            <label>2. Apellido y Nombre:</label>
+            <input type="text" id="reg-nombre" placeholder="Ej: Juan Pérez">
+
+            <label>3. DNI / Documento (Opcional):</label>
+            <input type="number" id="reg-dni" placeholder="Sin puntos">
+
+            <label>4. Alias / Apodo de barrio (Opcional):</label>
+            <input type="text" id="reg-alias" placeholder="Ej: El carpintero Juan">
+
+            <label>5. Estado de la persona:</label>
+            <select id="reg-estado">
+                <option value="A salvo en refugio">A salvo en refugio / Ileso</option>
+                <option value="Herido Leve">Herido Leve (En atención)</option>
+                <option value="Derivado a Hospital">Derivado a Hospital Mayor</option>
+            </select>
+
+            <div style="margin-top:20px;">
+                <button class="btn btn-primary" onclick="guardarConocido()">GUARDAR EN BASE DE DATOS</button>
+                <button class="btn" onclick="cerrarModales()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-nn" class="modal">
+        <div class="modal-content">
+            <h3>Registro de NN (Inconsciente/Sin ID)</h3>
+            <p><small>No tome fotografías. Marque únicamente los rasgos físicos evidentes.</small></p>
+            
+            <label>Nodo de relevamiento:</label>
+            <select id="nn-nodo"></select>
+
+            <label>Género aparente:</label>
+            <select id="nn-genero"><option>Femenino</option><option>Masculino</option></select>
+
+            <label>Rango de edad estimado:</label>
+            <select id="nn-edad">
+                <option>Niño/a (0-12)</option><option>Adolescente</option>
+                <option>Adulto/a</option><option>Adulto/a Mayor (60+)</option>
+            </select>
+
+            <label>Rasgos distintivos (Máx 2):</label>
+            <div class="checkbox-group">
+                <label><input type="checkbox" class="nn-tag" value="Tatuaje visible"> Tatuaje</label>
+                <label><input type="checkbox" class="nn-tag" value="Cabello Blanco"> Pelo Blanco</label>
+                <label><input type="checkbox" class="nn-tag" value="Anteojos"> Anteojos</label>
+                <label><input type="checkbox" class="nn-tag" value="Ropa Roja"> Ropa Roja</label>
+                <label><input type="checkbox" class="nn-tag" value="Uniforme"> Uniforme</label>
+                <label><input type="checkbox" class="nn-tag" value="Barba"> Barba</label>
+            </div>
+
+            <div style="margin-top:20px;">
+                <button class="btn btn-primary" onclick="guardarNN()">GENERAR CÓDIGO NN</button>
+                <button class="btn" onclick="cerrarModales()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           BASE DE DATOS INICIAL (Simulación de Nodos precargados por el Gobierno)
+           ========================================================================== */
+        const NODOS_OFICIALES = [
+            "Escuela Municipal San Martín (Refugio)",
+            "Club Social y Deportivo (Centro de Evacuados)",
+            "Parroquia San José (Primeros Auxilios)",
+            "Hospital Central (Solo emergencias médicas)"
+        ];
+
+        /* Semilla de datos iniciales en memoria local */
+        const DATOS_SEMILLA = [
+            { id: "1", nombre: "Carlos Gómez", dni: "28456123", alias: "El Profe", nodo: "Club Social y Deportivo (Centro de Evacuados)", estado: "A salvo en refugio", tipo: "conocido" },
+            { id: "2", nombre: "NN-ESCU-842", dni: "", alias: "Mujer, Adulto/a Mayor (60+). Rasgos: Cabello Blanco", nodo: "Escuela Municipal San Martín (Refugio)", estado: "Herido Leve", tipo: "nn" }
+        ];
+
+        let baseDatos = JSON.parse(localStorage.getItem('red_nodos_db')) || DATOS_SEMILLA;
+        let tipoIngresoActual = '';
+
+        // Inicialización
+        window.onload = function() {
+            poblarSelectores();
+            renderizarLista(baseDatos);
+        };
+
+        function poblarSelectores() {
+            const sels = [document.getElementById('reg-nodo'), document.getElementById('nn-nodo')];
+            sels.forEach(s => {
+                s.innerHTML = '';
+                NODOS_OFICIALES.forEach(n => {
+                    let opt = document.createElement('option'); opt.value = n; opt.innerText = n;
+                    s.appendChild(opt);
+                });
+            });
+        }
+
+        /* ==========================================================================
+           CONTROL DE FASES (Simulador)
+           ========================================================================== */
+        function cambiarFase(fase) {
+            document.querySelectorAll('.fase-view').forEach(v => v.classList.remove('active'));
+            document.getElementById(`vista-${fase}`).classList.add('active');
+        }
+
+        /* ==========================================================================
+           FLUJO DE INGRESO Y ESCUDO LEGAL
+           ========================================================================== */
+        function iniciarIngreso(tipo) {
+            tipoIngresoActual = tipo;
+            document.getElementById('modal-legal').style.display = 'block';
+        }
+
+        function aceptarLegal() {
+            document.getElementById('modal-legal').style.display = 'none';
+            if (tipoIngresoActual === 'conocido') document.getElementById('modal-conocido').style.display = 'block';
+            if (tipoIngresoActual === 'nn') document.getElementById('modal-nn').style.display = 'block';
+        }
+
+        function cerrarModales() {
+            document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
+        }
+
+        /* ==========================================================================
+           GUARDADO DE DATOS (Simulación de bajo ancho de banda)
+           ========================================================================== */
+        function guardarConocido() {
+            const nom = document.getElementById('reg-nombre').value;
+            if(!nom) return alert("El nombre es obligatorio");
+
+            const nuevaPersona = {
+                id: Date.now().toString(),
+                nombre: nom,
+                dni: document.getElementById('reg-dni').value,
+                alias: document.getElementById('reg-alias').value,
+                nodo: document.getElementById('reg-nodo').value,
+                estado: document.getElementById('reg-estado').value,
+                tipo: "conocido"
+            };
+
+            baseDatos.unshift(nuevaPersona);
+            sincronizar();
+            cerrarModales();
+            alert("✔️ Registro transmitido con éxito (0.4 KB)");
+            // Limpiar formulario
+            document.getElementById('reg-nombre').value = '';
+            document.getElementById('reg-dni').value = '';
+            document.getElementById('reg-alias').value = '';
+        }
+
+        function guardarNN() {
+            const nodo = document.getElementById('nn-nodo').value;
+            const prefijo = nodo.substring(0,4).toUpperCase();
+            const codigo = `NN-${prefijo}-${Math.floor(100 + Math.random() * 900)}`;
+            
+            let tags = [];
+            document.querySelectorAll('.nn-tag:checked').forEach(t => tags.push(t.value));
+
+            const desc = `${document.getElementById('nn-genero').value}, ${document.getElementById('nn-edad').value}. Rasgos: ${tags.join(", ") || "Ninguno"}`;
+
+            const nuevoNN = {
+                id: Date.now().toString(),
+                nombre: codigo,
+                dni: "",
+                alias: desc,
+                nodo: nodo,
+                estado: "En atención",
+                tipo: "nn"
+            };
+
+            baseDatos.unshift(nuevoNN);
+            sincronizar();
+            cerrarModales();
+            
+            // Mostrar el código grande generado
+            alert(`CÓDIGO ASIGNADO AL PACIENTE:\n\n${codigo}\n\nAnótelo en la muñeca del paciente con marcador.`);
+        }
+
+        function sincronizar() {
+            localStorage.setItem('red_nodos_db', JSON.stringify(baseDatos));
+            renderizarLista(baseDatos);
+        }
+
+        /* ==========================================================================
+           MOTOR DE BÚSQUEDA Y RENDERIZADO
+           ========================================================================== */
+        function ejecutarBusqueda() {
+            const q = document.getElementById('input-busqueda').value.toLowerCase().trim();
+            if(!q) return renderizarLista(baseDatos);
+
+            const filtrados = baseDatos.filter(p => 
+                p.nombre.toLowerCase().includes(q) || 
+                (p.alias && p.alias.toLowerCase().includes(q)) ||
+                (p.dni && p.dni.includes(q))
+            );
+            renderizarLista(filtrados);
+        }
+
+        function renderizarLista(lista) {
+            const cont = document.getElementById('lista-resultados');
+            cont.innerHTML = '';
+
+            if(lista.length === 0) {
+                cont.innerHTML = `<p style="color:#666;">No se encontraron registros coincidentes en la base local.</p>`;
+                return;
+            }
+
+            lista.forEach(p => {
+                const card = document.createElement('div');
+                card.className = 'result-card';
+                
+                let badgeClass = p.estado.includes('A salvo') ? 'status-safe' : '';
+
+                card.innerHTML = `
+                    <div class="name">${p.nombre} ${p.dni ? `(DNI: ${p.dni})` : ''}</div>
+                    ${p.alias ? `<div style="font-size:13px; color:#333;"><b>Ref:</b> ${p.alias}</div>` : ''}
+                    <div class="meta">📍 <b>Nodo:</b> ${p.nodo}</div>
+                    <span class="tag-status ${badgeClass}">${p.estado}</span>
+                `;
+                cont.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>
